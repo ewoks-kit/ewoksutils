@@ -21,6 +21,7 @@ class Sqlite3Handler(ConnectionHandler):
         timeout: float = 10,
         disconnect_on_error: bool = False,
         retry_period: Optional[float] = None,
+        wal: bool = False,
     ):
         """
         :param uri: for example "file:/path/to/test.db" or "file:///path/to/test.db".
@@ -35,11 +36,15 @@ class Sqlite3Handler(ConnectionHandler):
         :param retry_period: when `None` (default), `timeout` is used as sqlite3's
                         native busy timeout. When set, retrying is done at the
                         python level instead.
+        :param wal: when `False` (default), commits do not sync to disk. An OS crash
+                    or power loss can corrupt the database. When `True`, use
+                    write-ahead logging, which does not work on network file systems.
         """
         super().__init__(disconnect_on_error=disconnect_on_error)
         self._uri = uri
         self._timeout = timeout
         self._retry_period = retry_period
+        self._wal = wal
         self._field_sql_types = sqlite3_utils.python_to_sql_types(field_types)
 
         self._ensure_table_query = sqlite3_utils.ensure_table_query(
@@ -65,6 +70,16 @@ class Sqlite3Handler(ConnectionHandler):
         )
         try:
             conn = ctx.__enter__()
+            # A commit holds the database lock while it syncs to disk. On a slow
+            # disk, concurrent writers then reach the busy timeout and drop records.
+            if self._wal:
+                # The busy timeout does not apply to a journal mode change.
+                self._sql_query_with_retries(
+                    "PRAGMA journal_mode=WAL", tuple(), conn, retry_period=0.01
+                )
+                conn.execute("PRAGMA synchronous=NORMAL")
+            else:
+                conn.execute("PRAGMA synchronous=OFF")
             self._sql_query(self._ensure_table_query, conn=conn)
         except BaseException:
             ctx.__exit__(None, None, None)
