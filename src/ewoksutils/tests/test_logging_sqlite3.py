@@ -3,6 +3,8 @@ import threading
 import time
 from typing import Optional
 
+import pytest
+
 from .. import sqlite3_utils
 from ..logging_utils.sqlite3 import Sqlite3Handler
 from ..sqlite3_utils import sqlite3
@@ -22,7 +24,8 @@ def _sqlite3_retry_period() -> Optional[float]:
     return 0.1 if is_module_patched("threading") else None
 
 
-def test_concurrent_read_write(tmp_path):
+@pytest.mark.parametrize("wal", [False, True])
+def test_concurrent_read_write(tmp_path, wal: bool) -> None:
     """Records emitted from several handlers while a reader is polling
     must all be inserted."""
     uri = str(tmp_path / "test.db")
@@ -34,7 +37,7 @@ def test_concurrent_read_write(tmp_path):
 
     # Publish concurrently
     def write_records(value):
-        handler = Sqlite3Handler(uri, "mytable", FIELD_TYPES)
+        handler = Sqlite3Handler(uri, "mytable", FIELD_TYPES, wal=wal)
         try:
             started.wait()
             for i in range(nrecords):
@@ -75,6 +78,10 @@ def test_concurrent_read_write(tmp_path):
 
     # Check that all records were published
     assert len(_select_all_records(uri)) == nwriters * nrecords
+
+    with sqlite3_utils.connect(uri, uri=True) as conn:
+        journal_mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+    assert journal_mode == ("wal" if wal else "delete")
 
 
 def test_write_blocked_by_reader(tmp_path):
