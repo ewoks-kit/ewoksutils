@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Sqlite3Handler`: add `wal` argument.
+
+### Changed
+
+- `Sqlite3Handler`: do not sync the database to disk after each record.
+
 ## [2.0.0rc2] - 2026-08-02
 
 ### Added
