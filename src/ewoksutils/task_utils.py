@@ -12,10 +12,13 @@ def task_inputs(
     inputs: Optional[Mapping] = None,
 ) -> List[dict]:
     """Convert a {name: value} dict of inputs to a list of workflow
-    inputs for given tasks.
+    inputs for given tasks. Provide one of ``id``, ``label`` and
+    ``task_identifier`` to select the tasks.
 
-    Provide one of ``id``, ``label`` and ``task_identifier`` to select
-    the targeted tasks.
+    :param id: identifier of the node.
+    :param label: label of the nodes.
+    :param task_identifier: task identifier of the nodes.
+    :param inputs: input values by input name.
 
     .. code-block:: python
 
