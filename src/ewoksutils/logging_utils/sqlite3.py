@@ -1,3 +1,4 @@
+import logging
 import time
 from typing import Any
 from typing import Dict
@@ -11,6 +12,8 @@ from .connection import ConnectionHandler
 
 Sqlite3RecordType = List[Any]
 
+_logger = logging.getLogger(__name__)
+
 
 class Sqlite3Handler(ConnectionHandler):
     def __init__(
@@ -21,6 +24,7 @@ class Sqlite3Handler(ConnectionHandler):
         timeout: float = 10,
         disconnect_on_error: bool = False,
         retry_period: Optional[float] = None,
+        wal: bool = False,
     ):
         """
         :param uri: for example "file:/path/to/test.db" or "file:///path/to/test.db".
@@ -35,11 +39,17 @@ class Sqlite3Handler(ConnectionHandler):
         :param retry_period: when `None` (default), `timeout` is used as sqlite3's
                         native busy timeout. When set, retrying is done at the
                         python level instead.
+        :param wal: when `False` (default), commits do not sync to disk. An OS crash
+                    or power loss can corrupt the database. When `True`, use
+                    write-ahead logging, which does not work on network file systems.
+                    The database file keeps write-ahead logging after it is enabled,
+                    also for handlers with `wal=False`.
         """
         super().__init__(disconnect_on_error=disconnect_on_error)
         self._uri = uri
         self._timeout = timeout
         self._retry_period = retry_period
+        self._wal = wal
         self._field_sql_types = sqlite3_utils.python_to_sql_types(field_types)
 
         self._ensure_table_query = sqlite3_utils.ensure_table_query(
@@ -65,6 +75,27 @@ class Sqlite3Handler(ConnectionHandler):
         )
         try:
             conn = ctx.__enter__()
+            # A commit holds the database lock while it syncs to disk. On a slow
+            # disk, concurrent writers then reach the busy timeout and drop records.
+            if self._wal:
+                # The busy timeout does not apply to a journal mode change.
+                self._sql_query_with_retries(
+                    "PRAGMA journal_mode=WAL", tuple(), conn, retry_period=0.01
+                )
+            # SQLite can refuse write-ahead logging without an error, and another
+            # connection can have enabled it.
+            journal_mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+            if journal_mode == "wal":
+                conn.execute("PRAGMA synchronous=NORMAL")
+            else:
+                if self._wal:
+                    _logger.warning(
+                        "SQLite refused write-ahead logging for %r (journal mode %r): "
+                        "commits do not sync to disk",
+                        self._uri,
+                        journal_mode,
+                    )
+                conn.execute("PRAGMA synchronous=OFF")
             self._sql_query(self._ensure_table_query, conn=conn)
         except BaseException:
             ctx.__exit__(None, None, None)
