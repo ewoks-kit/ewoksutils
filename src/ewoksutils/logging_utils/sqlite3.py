@@ -1,3 +1,4 @@
+import logging
 import time
 from typing import Any
 from typing import Dict
@@ -10,6 +11,8 @@ from ..sqlite3_utils import sqlite3
 from .connection import ConnectionHandler
 
 Sqlite3RecordType = List[Any]
+
+_logger = logging.getLogger(__name__)
 
 
 class Sqlite3Handler(ConnectionHandler):
@@ -39,6 +42,8 @@ class Sqlite3Handler(ConnectionHandler):
         :param wal: when `False` (default), commits do not sync to disk. An OS crash
                     or power loss can corrupt the database. When `True`, use
                     write-ahead logging, which does not work on network file systems.
+                    The database file keeps write-ahead logging after it is enabled,
+                    also for handlers with `wal=False`.
         """
         super().__init__(disconnect_on_error=disconnect_on_error)
         self._uri = uri
@@ -77,8 +82,19 @@ class Sqlite3Handler(ConnectionHandler):
                 self._sql_query_with_retries(
                     "PRAGMA journal_mode=WAL", tuple(), conn, retry_period=0.01
                 )
+            # SQLite can refuse write-ahead logging without an error, and another
+            # connection can have enabled it.
+            journal_mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+            if journal_mode == "wal":
                 conn.execute("PRAGMA synchronous=NORMAL")
             else:
+                if self._wal:
+                    _logger.warning(
+                        "SQLite refused write-ahead logging for %r (journal mode %r): "
+                        "commits do not sync to disk",
+                        self._uri,
+                        journal_mode,
+                    )
                 conn.execute("PRAGMA synchronous=OFF")
             self._sql_query(self._ensure_table_query, conn=conn)
         except BaseException:

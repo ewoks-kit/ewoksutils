@@ -84,6 +84,37 @@ def test_concurrent_read_write(tmp_path, wal: bool) -> None:
     assert journal_mode == ("wal" if wal else "delete")
 
 
+@pytest.mark.parametrize(
+    "database,wal,synchronous",
+    [
+        ("new", False, 0),
+        ("new", True, 1),
+        ("wal", False, 1),
+        ("memory", True, 0),
+    ],
+)
+def test_synchronous(
+    tmp_path, caplog, database: str, wal: bool, synchronous: int
+) -> None:
+    """Commits sync to disk only with write-ahead logging."""
+    if database == "memory":
+        uri = "file::memory:"
+    else:
+        uri = str(tmp_path / "test.db")
+    if database == "wal":
+        with sqlite3_utils.connect(uri, uri=True) as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
+    handler = Sqlite3Handler(uri, "mytable", FIELD_TYPES, wal=wal)
+    handler._connect()
+    try:
+        assert handler._connection.execute("PRAGMA synchronous").fetchone()[0] == (
+            synchronous
+        )
+    finally:
+        handler.close()
+    assert ("refused write-ahead logging" in caplog.text) == (database == "memory")
+
+
 def test_write_blocked_by_reader(tmp_path):
     """A writer must wait for read locks to be released."""
     retry_period = _sqlite3_retry_period()
