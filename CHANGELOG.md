@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0rc3] - 2026-12-14
+
 ### Added
 
 - `Sqlite3Handler`: add `wal` argument.
@@ -170,8 +172,8 @@ Project migrated to https://github.com/ewoks-kit/ewoksutils.
 - Ewoks event definition.
 - Import utilities.
 
-[unreleased]: https://github.com/ewoks-kit/ewoksutils/compare/v2.0.0rc2...HEAD
-[2.0.0rc2]: https://github.com/ewoks-kit/ewoksutils/compare/v1.10.0...v2.0.0rc2
+[unreleased]: https://github.com/ewoks-kit/ewoksutils/compare/v2.0.0rc3...HEAD
+[2.0.0rc3]: https://github.com/ewoks-kit/ewoksutils/compare/v1.10.0...v2.0.0rc3
 [1.10.0]: https://github.com/ewoks-kit/ewoksutils/compare/v1.9.2...v1.10.0
 [1.9.2]: https://github.com/ewoks-kit/ewoksutils/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/ewoks-kit/ewoksutils/compare/v1.9.0...v1.9.1
